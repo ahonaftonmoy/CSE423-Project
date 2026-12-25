@@ -23,6 +23,9 @@ camera_distance = 20
 player_x, player_y = 3.9, 2.8
 cannons = []
 hasCannon = True
+#---------------------------------------------------------------------------------------------------- Nafis - Start
+oneComplete = True
+#---------------------------------------------------------------------------------------------------- Nafis - End
 
 
 def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cube shapes
@@ -167,7 +170,11 @@ def draw_cannon():
         gluCylinder(gluNewQuadric(), .5, .5, 2, 32, 20)
         glutSolidSphere(0.5, 32, 32)
 
-
+#---------------------------------------------------------------------------------------------------- Nafis - Start
+def portal():
+    draw_cube(0, 5, 0.5, 4, .5, 4.5, (1, 1, 1))
+    draw_cube(0, 5, 0.5, 3, .5, 4, (0, 0, 0))
+#---------------------------------------------------------------------------------------------------- Nafis - End
    
 def keyboard(key, x, y):
     global camera_angle, camera_height, camera_distance, player_x, player_y, cannons, hasCannon
@@ -197,7 +204,6 @@ def keyboard(key, x, y):
     glutPostRedisplay()
 
 #---------------------------------------------------------------------------------------------------- Nafis - Start
-
 def specialKeyListener(key, x, y):
     global camera_angle, camera_height, camera_distance
 
@@ -211,7 +217,6 @@ def specialKeyListener(key, x, y):
         camera_angle += 5
 
     glutPostRedisplay()
-
 #---------------------------------------------------------------------------------------------------- Nafis - End
 
 def mouseListener(button, state, x, y):
@@ -240,8 +245,9 @@ def display():
     draw_floor()
     draw_walls()
     draw_cannon()
-
-
+    #---------------------------------------------------------------------------------------------------- Nafis - Start
+    portal()
+    #---------------------------------------------------------------------------------------------------- Nafis - End
     glutSwapBuffers()
 
 
