@@ -3,6 +3,7 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
 
+#I secrely am in love with santa claus
 
 # Arena settings
 GRID_SIZE = 12
