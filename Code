@@ -47,7 +47,7 @@ def draw_box(x, y, z, sx, sy, sz, color):
     glPushMatrix()
     glTranslatef(x, y, z)
     glScalef(sx, sy, sz)
-    glutWireCube(1.01)
+    glutSolidCube(1.01)
     glPopMatrix()
     
 def draw_enemies():
@@ -252,7 +252,7 @@ def draw_cannon():
     for x, y, cannon_angle in cannons:
         draw_cube(x, y, 0.5, CELL_SIZE, CELL_SIZE, 1.0, (0.18, 0.18, 0.20))
 
-#---------------------------------------------------------------------------------------------------- Nafis - Start
+
         glPushMatrix()
         glColor3f(0.55, 0.57, 0.60)
         glTranslatef(x, y, 1)
@@ -261,7 +261,7 @@ def draw_cannon():
         gluCylinder(gluNewQuadric(), .5, .5, 2, 32, 20)
         glutSolidSphere(0.5, 32, 32)
         glPopMatrix()
-#---------------------------------------------------------------------------------------------------- Nafis - End
+
 
 def portal():
     draw_cube(0, 5, 0.5, 4, .5, 4.5, (1, 1, 1))
@@ -294,7 +294,7 @@ def keyboard(key, x, y):
 
     glutPostRedisplay()
 
-#---------------------------------------------------------------------------------------------------- Nafis - Start
+
 def specialKeyListener(key, x, y):
     global camera_angle, camera_height, camera_distance
 
@@ -308,7 +308,7 @@ def specialKeyListener(key, x, y):
         camera_angle += 5
 
     glutPostRedisplay()
-#---------------------------------------------------------------------------------------------------- Nafis - End
+
 
 def mouseListener(button, state, x, y):
     global player_x, player_y
