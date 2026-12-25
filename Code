@@ -1,8 +1,9 @@
 import math
+import random
+from time import time
 from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
-import random
 
 
 # Arena settings
@@ -10,34 +11,52 @@ GRID_SIZE = 12
 CELL_SIZE = 2.0
 WALL_HEIGHT = 3.0
 WALL_THICKNESS = 0.5
-DOOR_WIDTH = 2.5
+
+ARENA_HALF = GRID_SIZE * CELL_SIZE / 2
+OUTER_EDGE = ARENA_HALF + CELL_SIZE * 1.5
 
 
-camera_angle = 0
-camera_height = 15
-camera_distance = 20
+# Camera settings
+camera_angle = 0                 # Arrow-key orbit offset from the hero's facing
+camera_height = 4.5
+camera_distance = 7.0
 
 
-
-
+# Player settings
 player_x, player_y = 3.9, 2.8
-cannons = []
-hasCannon = True
-oneComplete = True
+hero_angle = 0               # The hero faces toward -Y by default
+PLAYER_STEP = 0.4              # Scaled from Assignment 3 for this smaller arena
 
+# Cannon and shooting settings
+# Cannons start empty: a cannon will be added later through a power-up choice.
+cannons = []                 # Each cannon: [x, y, angle]
+bullets = []                 # Each bullet: [x, y, direction_x, direction_y]
+BULLET_SPEED = 15.0
+last_update_time = time()
 
+# One time-based sword animation may run at a time.
+SWORD_ATTACK_DURATION = 0.62
+SWORD_RAISE_END = 0.18
+SWORD_HOLD_END = 0.25
+SWORD_SLASH_END = 0.38
+sword_attack_elapsed = None
+sword_hit_enemies = set()
 
+# Enemy wave settings adapted from Code.py.
 ENEMY_SCALE = 0.012
-SPAWN_INTERVAL = 3.0    # seconds between spawns
-ENEMY_SPEED = 1.5       # units per second
-STOP_DISTANCE = 1.2     # stop about an arm's length from the player
+SPAWN_INTERVAL = 3.0
+ENEMY_SPEED = 1.5
+STOP_DISTANCE = 1.2
 MAX_ENEMIES = 10
-TICK_MS = 16
+ENEMY_HIT_RADIUS = 0.60
 
-enemies = []            # each enemy is [draw_function, x, y]
+enemies = []  # each enemy is [id, draw_function, x, y]
 spawn_timer = 0.0
+spawned_enemy_count = 0
+next_enemy_id = 0
 
-def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cube shapes
+
+def draw_cube(x, y, z, sx, sy, sz, color):
     glColor3f(*color)
     glPushMatrix()
     glTranslatef(x, y, z)
@@ -46,147 +65,29 @@ def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cub
     glPopMatrix()
 
 
-#Samirul Karim Start
-
-def spawn_enemy():
-    outer = GRID_SIZE * CELL_SIZE / 2 + CELL_SIZE * 1.5
-    side = random.choice((-1, 1))              # left or right door
-    kind = random.choice((draw_zombie, draw_skeleton, draw_enderman))
-
-    x = side * (outer - 0.8)                   # just inside the door
-    y = random.uniform(-0.8, 0.8)
-    enemies.append([kind, x, y])
-    
-def update(value):
-    global spawn_timer
-    dt = TICK_MS / 1000
-
-    spawn_timer += dt
-    if spawn_timer >= SPAWN_INTERVAL:
-        spawn_timer = 0.0
-        if len(enemies) < MAX_ENEMIES:
-            spawn_enemy()
-
-    for enemy in enemies:
-        dx = player_x - enemy[1]
-        dy = player_y - enemy[2]
-        distance = math.hypot(dx, dy)
-        if distance > STOP_DISTANCE:
-            step = min(ENEMY_SPEED * dt, distance - STOP_DISTANCE)
-            enemy[1] += dx / distance * step
-            enemy[2] += dy / distance * step
-
-    glutPostRedisplay()
-    glutTimerFunc(TICK_MS, update, 0)
-    
-    
-    
-def draw_box(x, y, z, sx, sy, sz, color):
-    draw_cube(x, y, z, sx, sy, sz, color)
-    # dark edges so the blocks stand out
-    glColor3f(color[0] * 0.5, color[1] * 0.5, color[2] * 0.5)
-    glPushMatrix()
-    glTranslatef(x, y, z)
-    glScalef(sx, sy, sz)
-    glutSolidCube(1.01)
-    glPopMatrix()
-    
-def draw_enemies():
-    for draw, x, y in enemies:
-        angle = math.degrees(math.atan2(player_y - y, player_x - x)) - 90
-        glPushMatrix()
-        glTranslatef(x, y, 0)
-        glScalef(ENEMY_SCALE, ENEMY_SCALE, ENEMY_SCALE)
-        draw(0, 0, angle)
-        glPopMatrix()
-        
-def draw_zombie(x, y, angle=0):
-    skin = (0.30, 0.60, 0.25)
-    shirt = (0.00, 0.55, 0.60)
-    pants = (0.20, 0.20, 0.55)
-    black = (0.02, 0.02, 0.02)
- 
-    glPushMatrix()
-    glTranslatef(x, y, 0)
-    glRotatef(angle, 0, 0, 1)
- 
-    for side in (-1, 1):
-        draw_box(side * 10, 0, 30, 20, 20, 60, pants)    # leg
-        draw_box(side * 30, 0, 110, 20, 20, 20, shirt)   # sleeve
-        draw_box(side * 30, 35, 110, 19, 50, 19, skin)   # outstretched arm
- 
-    draw_box(0, 0, 90, 40, 20, 60, shirt)                # torso
-    draw_box(0, 0, 140, 40, 40, 40, skin)                # head
-    glPopMatrix()
- 
- 
-def draw_skeleton(x, y, angle=0):
-    bone = (0.75, 0.75, 0.72)
-    dark = (0.12, 0.12, 0.12)
- 
-    glPushMatrix()
-    glTranslatef(x, y, 0)
-    glRotatef(angle, 0, 0, 1)
- 
-    for side in (-1, 1):
-        draw_box(side * 9, 0, 30, 9, 9, 60, bone)        # leg
-        draw_box(side * 25, 25, 112, 9, 60, 9, bone)     # outstretched arm
- 
-    draw_box(0, 0, 63, 30, 12, 8, bone)                  # pelvis
-    draw_box(0, -3, 92, 8, 8, 56, bone)                  # spine
-    for z in (82, 94, 106):
-        draw_box(0, 0, z, 36, 12, 6, bone)               # ribs
-    draw_box(0, 0, 117, 44, 12, 8, bone)                 # shoulders
-    draw_box(0, 0, 140, 40, 40, 40, bone)                # head
-    glPopMatrix()
- 
- 
-def draw_enderman(x, y, angle=0):
-    black = (0.09, 0.07, 0.11)
-    purple = (0.85, 0.30, 1.00)
-    light = (0.95, 0.70, 1.00)
- 
-    glPushMatrix()
-    glTranslatef(x, y, 0)
-    glRotatef(angle, 0, 0, 1)
- 
-    for side in (-1, 1):
-        draw_box(side * 8, 0, 60, 8, 8, 120, black)      # long leg
-        draw_box(side * 24, 45, 172, 8, 100, 8, black)   # long outstretched arm
- 
-    draw_box(0, 0, 150, 40, 20, 60, black)               # torso
-    draw_box(0, 0, 200, 40, 40, 40, black)               # head
-    glPopMatrix()
-        
- #Samirulkarim End
-
 def draw_floor():
-    half = GRID_SIZE * CELL_SIZE / 2
+    half = ARENA_HALF
 
     glBegin(GL_QUADS)
-    # Main checkerboard grid using QUADS
+
+    # Main checkerboard grid
     for row in range(GRID_SIZE):
         for col in range(GRID_SIZE):
-
-
             x = -half + col * CELL_SIZE
-            z = -half + row * CELL_SIZE
-
+            y = -half + row * CELL_SIZE
 
             if (row + col) % 2 == 0:
                 glColor3f(0.176, 0.392, 0.176)
             else:
                 glColor3f(0.078, 0.216, 0.098)
 
-            glVertex3f(x, z, -0.01)
-            glVertex3f(x + CELL_SIZE, z, -0.01)
-            glVertex3f(x + CELL_SIZE, z + CELL_SIZE, -0.01)
-            glVertex3f(x, z + CELL_SIZE, -0.01)
+            glVertex3f(x, y, -0.01)
+            glVertex3f(x + CELL_SIZE, y, -0.01)
+            glVertex3f(x + CELL_SIZE, y + CELL_SIZE, -0.01)
+            glVertex3f(x, y + CELL_SIZE, -0.01)
 
-
-    # Extra outer layer
+    # Extra outer floor layer
     glColor3f(0.04, 0.12, 0.05)
-
     size = CELL_SIZE * 1.5
 
     # Bottom layer
@@ -195,13 +96,11 @@ def draw_floor():
     glVertex3f(half+size, -half, -0.01)
     glVertex3f(-half-size, -half, -0.01)
 
-
     # Top layer
     glVertex3f(-half-size, half, -0.01)
     glVertex3f(half+size, half, -0.01)
     glVertex3f(half+size, half+size, -0.01)
     glVertex3f(-half-size, half+size, -0.01)
-
 
     # Left layer
     glVertex3f(-half-size, -half, -0.01)
@@ -209,176 +108,573 @@ def draw_floor():
     glVertex3f(-half, half, -0.01)
     glVertex3f(-half-size, half, -0.01)
 
-
     # Right layer
     glVertex3f(half, -half, -0.01)
     glVertex3f(half+size, -half, -0.01)
     glVertex3f(half+size, half, -0.01)
     glVertex3f(half, half, -0.01)
-   
+
     glEnd()
 
 
-
-
-
 def draw_wall_segment(x, y, width, depth):
-    draw_cube(x, y, WALL_HEIGHT / 2, width, depth, WALL_HEIGHT, (0.38, 0.38, 0.40))
-
+    draw_cube(x, y, WALL_HEIGHT / 2, width, depth, WALL_HEIGHT,
+              (0.38, 0.38, 0.40))
 
     # Castle battlements
     count = max(1, int(width / 1.5))
-
-
     for i in range(count):
         bx = x - width / 2 + (i + 0.5) * width / count
-        
-        draw_cube(bx, y, WALL_HEIGHT + 0.35, 0.7, depth, 0.7, ( 0.48, 0.48, 0.50))
-
-
+        draw_cube(bx, y, WALL_HEIGHT + 0.35, 0.7, depth, 0.7,
+                  (0.48, 0.48, 0.50))
 
 
 def draw_walls():
-    half = GRID_SIZE * CELL_SIZE / 2
-    outer = half + CELL_SIZE * 1.5
-
-
+    outer = OUTER_EDGE
     wall_length = outer * 2
     door_width = 3.5
-
 
     # Front and back walls
     draw_wall_segment(0, -outer, wall_length, WALL_THICKNESS)
     draw_wall_segment(0, outer, wall_length, WALL_THICKNESS)
 
-
-    # Left and right walls with one centered door each
+    # Left and right walls, each with a centered doorway
     remaining = (wall_length - door_width) / 2
 
-
     for side in (-1, 1):
-        # Upper wall section
-        draw_wall_segment(side * outer, door_width / 2 + remaining / 2, WALL_THICKNESS, remaining)
-        # Lower wall section
-        draw_wall_segment(side * outer, -(door_width / 2 + remaining / 2), WALL_THICKNESS, remaining)
-
+        draw_wall_segment(side * outer, door_width / 2 + remaining / 2,
+                          WALL_THICKNESS, remaining)
+        draw_wall_segment(side * outer, -(door_width / 2 + remaining / 2),
+                          WALL_THICKNESS, remaining)
 
         # Door pillars
         for offset in (-door_width / 2, door_width / 2):
-            draw_cube( side * outer, offset,  WALL_HEIGHT / 2, WALL_THICKNESS * 1.5, 0.5, WALL_HEIGHT, (0.25, 0.23, 0.20))
-
+            draw_cube(side * outer, offset, WALL_HEIGHT / 2,
+                      WALL_THICKNESS * 1.5, 0.5, WALL_HEIGHT,
+                      (0.25, 0.23, 0.20))
 
         # Door top frame
-        draw_cube(side * outer, 0, WALL_HEIGHT - 0.25, WALL_THICKNESS * 1.5, door_width, 0.5, (0.25, 0.23, 0.20))
+        draw_cube(side * outer, 0, WALL_HEIGHT - 0.25,
+                  WALL_THICKNESS * 1.5, door_width, 0.5,
+                  (0.25, 0.23, 0.20))
 
 
+def place_cannon(x, y, angle=0):
+    """Place a cannon on the grid; call this when the player selects that power-up."""
+    if not (-ARENA_HALF <= x < ARENA_HALF and -ARENA_HALF <= y < ARENA_HALF):
+        return
 
-
+    col = int((x + ARENA_HALF) / CELL_SIZE)
+    row = int((y + ARENA_HALF) / CELL_SIZE)
+    grid_x = -ARENA_HALF + col * CELL_SIZE + CELL_SIZE / 2
+    grid_y = -ARENA_HALF + row * CELL_SIZE + CELL_SIZE / 2
+    cannons.append([grid_x, grid_y, angle])
 
 
 def draw_cannon():
-    global cannons
-
-
     for x, y, cannon_angle in cannons:
-        draw_cube(x, y, 0.5, CELL_SIZE, CELL_SIZE, 1.0, (0.18, 0.18, 0.20))
+        # Cannon base
+        draw_cube(x, y, 0.5, CELL_SIZE, CELL_SIZE, 1.0,
+                  (0.18, 0.18, 0.20))
 
-
+        # Cannon barrel. Its local cylinder axis is rotated into the XY plane.
         glPushMatrix()
+        glTranslatef(x, y, 1.0)
+        glRotatef(cannon_angle, 0, 0, 1)
+        glRotatef(90, 1, 0, 0)
         glColor3f(0.55, 0.57, 0.60)
-        glTranslatef(x, y, 1)
-        glScalef(1, 1, 1)
-        glRotatef(90, 0, 1, 0)  # Rotate the cylinder
-        gluCylinder(gluNewQuadric(), .5, .5, 2, 32, 20)
-        glutSolidSphere(0.5, 32, 32)
+        gluCylinder(gluNewQuadric(), 0.5, 0.5, 2.0, 32, 20)
         glPopMatrix()
 
 
-def portal():
-    draw_cube(0, 5, 0.5, 4, .5, 4.5, (1, 1, 1))
-    draw_cube(0, 5, 0.5, 3, .5, 4, (0, 0, 0))
-   
+
+# ------------------------------------------------------------
+# Enemies and portal, adapted from Code.py without its duplicate
+# player, camera, GLUT callbacks, or game state.
+# ------------------------------------------------------------
+def draw_enemy_box(x, y, z, sx, sy, sz, color):
+    draw_cube(x, y, z, sx, sy, sz, color)
+    glColor3f(color[0] * 0.5, color[1] * 0.5, color[2] * 0.5)
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    glScalef(sx, sy, sz)
+    glutSolidCube(1.01)
+    glPopMatrix()
+
+
+def draw_zombie(x, y, angle=0):
+    skin = (0.30, 0.60, 0.25)
+    shirt = (0.00, 0.55, 0.60)
+    pants = (0.20, 0.20, 0.55)
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+    for side in (-1, 1):
+        draw_enemy_box(side * 10, 0, 30, 20, 20, 60, pants)
+        draw_enemy_box(side * 30, 0, 110, 20, 20, 20, shirt)
+        draw_enemy_box(side * 30, 35, 110, 19, 50, 19, skin)
+    draw_enemy_box(0, 0, 90, 40, 20, 60, shirt)
+    draw_enemy_box(0, 0, 140, 40, 40, 40, skin)
+    glPopMatrix()
+
+
+def draw_skeleton(x, y, angle=0):
+    bone = (0.75, 0.75, 0.72)
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+    for side in (-1, 1):
+        draw_enemy_box(side * 9, 0, 30, 9, 9, 60, bone)
+        draw_enemy_box(side * 25, 25, 112, 9, 60, 9, bone)
+    draw_enemy_box(0, 0, 63, 30, 12, 8, bone)
+    draw_enemy_box(0, -3, 92, 8, 8, 56, bone)
+    for z in (82, 94, 106):
+        draw_enemy_box(0, 0, z, 36, 12, 6, bone)
+    draw_enemy_box(0, 0, 117, 44, 12, 8, bone)
+    draw_enemy_box(0, 0, 140, 40, 40, 40, bone)
+    glPopMatrix()
+
+
+def draw_enderman(x, y, angle=0):
+    black = (0.09, 0.07, 0.11)
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+    for side in (-1, 1):
+        draw_enemy_box(side * 8, 0, 60, 8, 8, 120, black)
+        draw_enemy_box(side * 24, 45, 172, 8, 100, 8, black)
+    draw_enemy_box(0, 0, 150, 40, 20, 60, black)
+    draw_enemy_box(0, 0, 200, 40, 40, 40, black)
+    glPopMatrix()
+
+
+def spawn_enemy():
+    global next_enemy_id, spawned_enemy_count
+    side = random.choice((-1, 1))
+    draw_function = random.choice((draw_zombie, draw_skeleton, draw_enderman))
+    x = side * (OUTER_EDGE - 0.8)
+    y = random.uniform(-0.8, 0.8)
+    enemies.append([next_enemy_id, draw_function, x, y])
+    next_enemy_id += 1
+    spawned_enemy_count += 1
+
+
+def enemy_hitbox(enemy):
+    """Return a ground-plane AABB around an enemy torso for sword tests."""
+    x, y = enemy[2], enemy[3]
+    r = ENEMY_HIT_RADIUS
+    return AABB(x - r, x + r, y + r, y - r)
+
+
+def update_enemies(delta_time):
+    global spawn_timer
+    if spawned_enemy_count < MAX_ENEMIES:
+        spawn_timer += delta_time
+        while spawn_timer >= SPAWN_INTERVAL and spawned_enemy_count < MAX_ENEMIES:
+            spawn_timer -= SPAWN_INTERVAL
+            spawn_enemy()
+
+    for enemy in enemies[:]:
+        dx = player_x - enemy[2]
+        dy = player_y - enemy[3]
+        distance = math.hypot(dx, dy)
+        if distance > STOP_DISTANCE:
+            step = min(ENEMY_SPEED * delta_time, distance - STOP_DISTANCE)
+            enemy[2] += dx / distance * step
+            enemy[3] += dy / distance * step
+
+        if (sword_slash_active() and
+                check_sword_enemy_collision(enemy[0], enemy_hitbox(enemy))):
+            enemies.remove(enemy)
+
+
+def draw_enemies():
+    for enemy_id, draw_function, x, y in enemies:
+        angle = math.degrees(math.atan2(player_y - y, player_x - x)) - 90
+        glPushMatrix()
+        glTranslatef(x, y, 0)
+        glScalef(ENEMY_SCALE, ENEMY_SCALE, ENEMY_SCALE)
+        draw_function(0, 0, angle)
+        glPopMatrix()
+
+
+def portal_active():
+    return spawned_enemy_count >= MAX_ENEMIES and not enemies
+
+
+def draw_portal():
+    draw_cube(0, 5, 0.5, 4, 0.5, 4.5, (1, 1, 1))
+    draw_cube(0, 5, 0.5, 3, 0.5, 4, (0, 0, 0))
+
+
+# ------------------------------------------------------------
+# Blocky knight and sword
+# Local coordinate system: +Z is up and the knight faces -Y.
+# Every character body part is built from cuboids.
+# ------------------------------------------------------------
+def drawSword(x, y, z):
+    """Draw a block-style sword at the knight's hand."""
+    glPushMatrix()
+    glTranslatef(x, y, z)
+
+    # Dark handle and square pommel
+    draw_cube(0, 0, -0.12, 0.12, 0.12, 0.34, (0.20, 0.10, 0.055))
+    draw_cube(0, 0, -0.34, 0.19, 0.19, 0.16, (0.82, 0.62, 0.18))
+
+    # Golden crossguard
+    draw_cube(0, 0, 0.08, 0.72, 0.15, 0.14, (0.91, 0.70, 0.24))
+
+    # Long steel blade, pointing upward
+    draw_cube(0, 0, 0.78, 0.22, 0.09, 1.25, (0.78, 0.83, 0.88))
+    # Gold strip running down the centre of the blade
+    draw_cube(0, -0.052, 0.78, 0.045, 0.012, 1.12, (0.96, 0.86, 0.60))
+    # Squared blade tip
+    draw_cube(0, 0, 1.43, 0.14, 0.09, 0.12, (0.78, 0.83, 0.88))
+
+    glPopMatrix()
+
+
+def drawHero(x, y, angle=0):
+    """Draw a blocky, Roblox-inspired knight wearing gold armor."""
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+
+    # Cape behind the knight (the knight faces toward -Y)
+    draw_cube(0, 0.27, 1.12, 0.72, 0.18, 1.45, (0.22, 0.035, 0.045))
+
+    # Legs: dark trousers, gold shin plates, and block boots
+    for leg_x in (-0.22, 0.22):
+        draw_cube(leg_x, 0, 0.58, 0.27, 0.34, 0.78, (0.16, 0.15, 0.17))
+        draw_cube(leg_x, -0.19, 0.43, 0.25, 0.10, 0.48, (0.82, 0.63, 0.22))
+        draw_cube(leg_x, -0.10, 0.14, 0.32, 0.48, 0.22, (0.12, 0.10, 0.09))
+        # Small gold toe cap
+        draw_cube(leg_x, -0.345, 0.16, 0.25, 0.035, 0.12, (0.91, 0.70, 0.24))
+
+    # Waist and belt
+    draw_cube(0, 0, 1.02, 0.70, 0.43, 0.22, (0.25, 0.12, 0.055))
+    draw_cube(0, -0.235, 1.02, 0.18, 0.045, 0.16, (0.96, 0.76, 0.25))
+
+    # Main torso and front breastplate
+    draw_cube(0, 0, 1.43, 0.78, 0.46, 0.78, (0.13, 0.14, 0.18))
+    draw_cube(0, -0.255, 1.45, 0.68, 0.10, 0.68, (0.82, 0.64, 0.23))
+    draw_cube(0, -0.315, 1.47, 0.30, 0.035, 0.48, (0.96, 0.80, 0.39))
+
+    # Block-shaped shoulder armor (no spheres)
+    for shoulder_x in (-0.51, 0.51):
+        draw_cube(shoulder_x, -0.015, 1.78, 0.43, 0.48, 0.34,
+                  (0.91, 0.70, 0.25))
+        draw_cube(shoulder_x, -0.265, 1.78, 0.34, 0.045, 0.22,
+                  (0.98, 0.82, 0.42))
+
+    # Each arm remains one cuboid. The right arm pivots at the shoulder;
+    # its Y-axis sweep carries the hand from screen-right across the torso.
+    draw_cube(0.55, -0.08, 1.30, 0.30, 0.40, 1.00,
+              (0.17, 0.16, 0.18))
+
+    arm_pitch, arm_sweep = sword_attack_pose()
+    glPushMatrix()
+    glTranslatef(-0.55, 0, 1.72)
+    glRotatef(arm_sweep, 0, 1, 0)
+    glRotatef(arm_pitch, 1, 0, 0)
+    draw_cube(0, -0.08, -0.40, 0.30, 0.40, 1.00,
+              (0.17, 0.16, 0.18))
+
+    # The wrist turns the blade into the raised and diagonal striking pose.
+    glPushMatrix()
+    glTranslatef(0, -0.27, -0.70)
+    glRotatef(sword_wrist_angle(), 1, 0, 0)
+    drawSword(0, 0, 0)
+    glPopMatrix()
+    glPopMatrix()
+
+    # Neck and block-shaped helmet
+    draw_cube(0, 0, 1.91, 0.25, 0.25, 0.20, (0.48, 0.34, 0.23))
+    draw_cube(0, 0, 2.20, 0.60, 0.54, 0.55, (0.30, 0.31, 0.34))
+
+    # Gold helmet crown and front face plate
+    draw_cube(0, -0.025, 2.46, 0.62, 0.56, 0.15, (0.91, 0.70, 0.24))
+    draw_cube(0, -0.295, 2.20, 0.46, 0.07, 0.25, (0.82, 0.63, 0.23))
+
+    # Dark eye slit and gold brow ridge
+    draw_cube(0, -0.337, 2.25, 0.32, 0.025, 0.045, (0.025, 0.025, 0.03))
+    draw_cube(0, -0.34, 2.34, 0.42, 0.045, 0.055, (0.98, 0.82, 0.42))
+
+    # Small red rectangular helmet crest
+    draw_cube(0, 0.035, 2.62, 0.14, 0.30, 0.22, (0.55, 0.07, 0.055))
+
+    glPopMatrix()
+
+def _smoothstep(value):
+    value = max(0.0, min(1.0, value))
+    return value * value * (3.0 - 2.0 * value)
+
+
+def _blend_pose(start, end, progress):
+    blend = _smoothstep(progress)
+    return (start[0] + (end[0] - start[0]) * blend,
+            start[1] + (end[1] - start[1]) * blend)
+
+
+def start_sword_attack():
+    """Start one sword swing; ignore clicks while it is running."""
+    global sword_attack_elapsed
+    if sword_attack_elapsed is None:
+        sword_attack_elapsed = 0.0
+        sword_hit_enemies.clear()
+
+
+def sword_attack_pose():
+    """Return shoulder pitch and cross-body sweep for raise, slash, and return."""
+    if sword_attack_elapsed is None:
+        return 0.0, 0.0
+
+    rest = (0.0, 0.0)
+    # Raise the hand above the screen-right side of the head.
+    raised = (-145.0, -35.0)
+    # Negative Y-axis sweep moves the hand toward local +X and down.
+    slash_end = (10.0, -70.0)
+
+    if sword_attack_elapsed < SWORD_RAISE_END:
+        progress = sword_attack_elapsed / SWORD_RAISE_END
+        return _blend_pose(rest, raised, progress)
+
+    if sword_attack_elapsed < SWORD_HOLD_END:
+        return raised
+
+    if sword_attack_elapsed < SWORD_SLASH_END:
+        progress = ((sword_attack_elapsed - SWORD_HOLD_END) /
+                    (SWORD_SLASH_END - SWORD_HOLD_END))
+        return _blend_pose(raised, slash_end, progress)
+
+    return_duration = SWORD_ATTACK_DURATION - SWORD_SLASH_END
+    progress = ((sword_attack_elapsed - SWORD_SLASH_END) / return_duration)
+    return _blend_pose(slash_end, rest, progress)
+
+
+def sword_wrist_angle():
+    """Turn the sword with the wrist so its raised and slash poses are visible."""
+    if sword_attack_elapsed is None:
+        return 0.0
+    if sword_attack_elapsed < SWORD_RAISE_END:
+        progress = sword_attack_elapsed / SWORD_RAISE_END
+        return 180.0 * _smoothstep(progress)
+    if sword_attack_elapsed < SWORD_SLASH_END:
+        return 180.0
+    return_duration = SWORD_ATTACK_DURATION - SWORD_SLASH_END
+    progress = (sword_attack_elapsed - SWORD_SLASH_END) / return_duration
+    return 180.0 * (1.0 - _smoothstep(progress))
+
+
+class AABB:
+    """2D axis-aligned box, matching the Assignment 3 collision layout."""
+    def __init__(self, left, right, top, bottom):
+        self.left = left
+        self.right = right
+        self.top = top
+        self.bottom = bottom
+
+
+def hasCollided(first_box, second_box):
+    """Return whether two Assignment 3-style AABBs overlap."""
+    return (second_box.left < first_box.right and
+            second_box.top > first_box.bottom and
+            second_box.right > first_box.left and
+            second_box.bottom < first_box.top)
+
+
+def sword_slash_active():
+    return (sword_attack_elapsed is not None and
+            SWORD_HOLD_END <= sword_attack_elapsed < SWORD_SLASH_END)
+
+
+def sword_hitbox():
+    """Project transformed sword blade corners to an Assignment 3-style AABB."""
+    if not sword_slash_active():
+        return None
+
+    pitch, sweep = sword_attack_pose()
+    wrist = sword_wrist_angle()
+    pitch = math.radians(pitch)
+    sweep = math.radians(sweep)
+    wrist = math.radians(wrist)
+    facing = math.radians(hero_angle)
+
+    points = []
+    for local_x in (-0.11, 0.11):
+        for local_y in (-0.045, 0.045):
+            for local_z in (0.155, 1.49):
+                # Sword wrist rotation, then hand offset.
+                x = local_x
+                y = local_y * math.cos(wrist) - local_z * math.sin(wrist) - 0.27
+                z = local_y * math.sin(wrist) + local_z * math.cos(wrist) - 0.70
+
+                # Shoulder rotations match drawHero's OpenGL transform order.
+                y, z = (y * math.cos(pitch) - z * math.sin(pitch),
+                        y * math.sin(pitch) + z * math.cos(pitch))
+                x, z = (x * math.cos(sweep) + z * math.sin(sweep),
+                        -x * math.sin(sweep) + z * math.cos(sweep))
+                x -= 0.55
+                z += 1.72
+
+                # Rotate the knight into world space and translate to the player.
+                world_x = player_x + x * math.cos(facing) - y * math.sin(facing)
+                world_y = player_y + x * math.sin(facing) + y * math.cos(facing)
+                points.append((world_x, world_y))
+
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return AABB(min(xs), max(xs), max(ys), min(ys))
+
+
+def check_sword_enemy_collision(enemy_id, enemy_hitbox):
+    """Check one enemy AABB during slash; enemy_id must be unique per enemy."""
+    box = sword_hitbox()
+    if box is None or enemy_id in sword_hit_enemies:
+        return False
+    if hasCollided(box, enemy_hitbox):
+        sword_hit_enemies.add(enemy_id)
+        return True
+    return False
+
+
+def draw_bullet(x, y):
+    draw_cube(x, y, 1.0, 0.25, 0.25, 0.25, (1.0, 0.15, 0.05))
+
+
+def draw_bullets():
+    for bullet in bullets:
+        draw_bullet(bullet[0], bullet[1])
+
+
+def fire_bullet():
+    if not cannons:
+        return
+
+    # Fire from the most recently placed cannon
+    cannon_x, cannon_y, cannon_angle = cannons[-1]
+    theta = math.radians(cannon_angle)
+    direction_x = math.sin(theta)
+    direction_y = -math.cos(theta)
+
+    # Start the bullet just beyond the cannon barrel
+    bullet_x = cannon_x + direction_x * 2.2
+    bullet_y = cannon_y + direction_y * 2.2
+    bullets.append([bullet_x, bullet_y, direction_x, direction_y])
+
+
+def move_bullets(delta_time):
+    i = 0
+    while i < len(bullets):
+        bullet = bullets[i]
+        bullet[0] += bullet[2] * BULLET_SPEED * delta_time
+        bullet[1] += bullet[3] * BULLET_SPEED * delta_time
+
+        # Remove bullets after they leave the arena
+        if (bullet[0] < -OUTER_EDGE or bullet[0] > OUTER_EDGE or
+                bullet[1] < -OUTER_EDGE or bullet[1] > OUTER_EDGE):
+            bullets.pop(i)
+        else:
+            i += 1
+
+
 def keyboard(key, x, y):
-    global camera_angle, camera_height, camera_distance, player_x, player_y, cannons, hasCannon
+    """Assignment 3-style movement: W/S move, A/D rotate the knight."""
+    global player_x, player_y, hero_angle
 
+    theta = math.radians(hero_angle)
 
-    if key == b'a':
-        camera_angle -= 5
-    elif key == b'd':
-        camera_angle += 5
-    elif key == b'w':
-        camera_height += 1
+    if key == b'w':
+        player_x += math.sin(theta) * PLAYER_STEP
+        player_y -= math.cos(theta) * PLAYER_STEP
+
     elif key == b's':
-        camera_height -= 1
-    elif key == b'\r' and hasCannon is True:      # ENTER key to set Cannon
-        half = GRID_SIZE * CELL_SIZE /2
+        player_x -= math.sin(theta) * PLAYER_STEP
+        player_y += math.cos(theta) * PLAYER_STEP
 
+    elif key == b'a':
+        hero_angle += 5
 
-        if -half <= player_x < half and -half <= player_y < half:
-            gridx = -half + round((player_x + half) / CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2
-            gridy = -half + round((player_y + half) / CELL_SIZE) * CELL_SIZE + CELL_SIZE / 2
+    elif key == b'd':
+        hero_angle -= 5
 
-
-            cannons.append((gridx, gridy, 0))
-            hasCannon = False
-
+    # Keep the whole knight inside the inner arena boundary.
+    limit = ARENA_HALF - 0.65
+    player_x = max(-limit, min(limit, player_x))
+    player_y = max(-limit, min(limit, player_y))
 
     glutPostRedisplay()
 
 
 def specialKeyListener(key, x, y):
-    global camera_angle, camera_height, camera_distance
+    """Arrow keys independently control the camera, as requested."""
+    global camera_angle, camera_height
 
-    if key == GLUT_KEY_UP:
-        camera_height += 1
-    if key == GLUT_KEY_DOWN:   
-        camera_height -= 1
     if key == GLUT_KEY_LEFT:
         camera_angle -= 5
-    if key == GLUT_KEY_RIGHT:
+    elif key == GLUT_KEY_RIGHT:
         camera_angle += 5
+    elif key == GLUT_KEY_UP:
+        camera_height = min(15.0, camera_height + 0.5)
+    elif key == GLUT_KEY_DOWN:
+        camera_height = max(3.0, camera_height - 0.5)
 
     glutPostRedisplay()
 
 
 def mouseListener(button, state, x, y):
-    global player_x, player_y
     if button == GLUT_LEFT_BUTTON and state == GLUT_DOWN:
-        pass
+        start_sword_attack()
+        glutPostRedisplay()
+
+
+def update():
+    global last_update_time
+    current_time = time()
+    delta_time = current_time - last_update_time
+    last_update_time = current_time
+
+    global sword_attack_elapsed
+    if sword_attack_elapsed is not None:
+        sword_attack_elapsed += delta_time
+        if sword_attack_elapsed >= SWORD_ATTACK_DURATION:
+            sword_attack_elapsed = None
+
+    move_bullets(delta_time)
+    update_enemies(delta_time)
+    glutPostRedisplay()
 
 
 def display():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
-
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
 
-
+    view_angle = math.radians(hero_angle + camera_angle)
+    camera_x = player_x - camera_distance * math.sin(view_angle)
+    camera_y = player_y + camera_distance * math.cos(view_angle)
     gluLookAt(
-        camera_distance * math.sin(math.radians(camera_angle)),
-        -camera_distance * math.cos(math.radians(camera_angle)),
-        camera_height,
-        0, 0, 0,
+        camera_x, camera_y, camera_height,
+        player_x, player_y, 1.0,
         0, 0, 1
     )
 
-
     draw_floor()
     draw_walls()
-    draw_cannon()
     draw_enemies()
-    draw_cube(player_x, player_y, 1, 0.6, 0.6, 2, (0.9, 0.2, 0.1))
-    portal()
+    drawHero(player_x, player_y, hero_angle)
+    draw_cannon()
+    draw_bullets()
+    if portal_active():
+        draw_portal()
+
     glutSwapBuffers()
-
-
 
 
 def showScreen(width, height):
     if height == 0:
         height = 1
-
 
     glViewport(0, 0, width, height)
     glMatrixMode(GL_PROJECTION)
@@ -387,24 +683,25 @@ def showScreen(width, height):
     glMatrixMode(GL_MODELVIEW)
 
 
-
-
 def main():
+    global last_update_time
+
     glutInit()
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH)
     glutInitWindowSize(1200, 800)
-    glutInitWindowPosition(0,0)
+    glutInitWindowPosition(0, 0)
     glutCreateWindow(b"Zombie Combat Arena")
 
+    glEnable(GL_DEPTH_TEST)
+    last_update_time = time()
 
     glutDisplayFunc(display)
     glutReshapeFunc(showScreen)
     glutKeyboardFunc(keyboard)
+    glutSpecialFunc(specialKeyListener)
     glutMouseFunc(mouseListener)
-    glutTimerFunc(TICK_MS, update, 0)
+    glutIdleFunc(update)
     glutMainLoop()
-
-
 
 
 if __name__ == "__main__":
