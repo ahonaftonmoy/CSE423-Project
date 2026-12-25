@@ -25,7 +25,19 @@ camera_distance = 7.0
 # Player settings
 player_x, player_y = 3.9, 2.8
 hero_angle = 0               # The hero faces toward -Y by default
-PLAYER_STEP = 0.4              # Scaled from Assignment 3 for this smaller arena
+MOVE_MAX_SPEED = 3.0
+MOVE_ACCELERATION = 10.0
+MOVE_DECELERATION = 12.0
+TURN_MAX_SPEED = 150.0          # degrees per second
+TURN_ACCELERATION = 500.0
+TURN_DECELERATION = 700.0
+WALK_PHASE_PER_UNIT = 2.5
+
+held_keys = set()
+movement_speed = 0.0
+turn_speed = 0.0
+walk_phase = 0.0
+walk_blend = 0.0
 
 # Cannon and shooting settings
 # Cannons start empty: a cannon will be added later through a power-up choice.
@@ -54,6 +66,14 @@ enemies = []  # each enemy is [id, draw_function, x, y]
 spawn_timer = 0.0
 spawned_enemy_count = 0
 next_enemy_id = 0
+
+# Player HUD state.
+player_lives = 7
+experience = 0
+ENEMY_DAMAGE_INTERVAL = 1.0
+enemy_damage_timers = {}
+window_width = 1200
+window_height = 800
 
 
 def draw_cube(x, y, z, sx, sy, sz, color):
@@ -255,6 +275,7 @@ def spawn_enemy():
     x = side * (OUTER_EDGE - 0.8)
     y = random.uniform(-0.8, 0.8)
     enemies.append([next_enemy_id, draw_function, x, y])
+    enemy_damage_timers[next_enemy_id] = 0.0
     next_enemy_id += 1
     spawned_enemy_count += 1
 
@@ -266,6 +287,16 @@ def enemy_hitbox(enemy):
     return AABB(x - r, x + r, y + r, y - r)
 
 
+def damage_hero():
+    global player_lives
+    player_lives = max(0, player_lives - 1)
+
+
+def award_experience(amount=10):
+    global experience
+    experience = (experience + amount) % 100
+
+
 def update_enemies(delta_time):
     global spawn_timer
     if spawned_enemy_count < MAX_ENEMIES:
@@ -275,6 +306,7 @@ def update_enemies(delta_time):
             spawn_enemy()
 
     for enemy in enemies[:]:
+        enemy_id = enemy[0]
         dx = player_x - enemy[2]
         dy = player_y - enemy[3]
         distance = math.hypot(dx, dy)
@@ -283,9 +315,22 @@ def update_enemies(delta_time):
             enemy[2] += dx / distance * step
             enemy[3] += dy / distance * step
 
+        # A slash kill takes priority over contact damage on the same update.
         if (sword_slash_active() and
-                check_sword_enemy_collision(enemy[0], enemy_hitbox(enemy))):
+                check_sword_enemy_collision(enemy_id, enemy_hitbox(enemy))):
             enemies.remove(enemy)
+            enemy_damage_timers.pop(enemy_id, None)
+            award_experience(10)
+            continue
+
+        distance = math.hypot(player_x - enemy[2], player_y - enemy[3])
+        if distance <= STOP_DISTANCE + 0.05:
+            enemy_damage_timers[enemy_id] += delta_time
+            if enemy_damage_timers[enemy_id] >= ENEMY_DAMAGE_INTERVAL:
+                damage_hero()
+                enemy_damage_timers[enemy_id] = 0.0
+        else:
+            enemy_damage_timers[enemy_id] = 0.0
 
 
 def draw_enemies():
@@ -339,17 +384,22 @@ def drawHero(x, y, angle=0):
     glPushMatrix()
     glTranslatef(x, y, 0)
     glRotatef(angle, 0, 0, 1)
+    glTranslatef(0, 0, body_bob())
 
     # Cape behind the knight (the knight faces toward -Y)
     draw_cube(0, 0.27, 1.12, 0.72, 0.18, 1.45, (0.22, 0.035, 0.045))
 
-    # Legs: dark trousers, gold shin plates, and block boots
-    for leg_x in (-0.22, 0.22):
-        draw_cube(leg_x, 0, 0.58, 0.27, 0.34, 0.78, (0.16, 0.15, 0.17))
-        draw_cube(leg_x, -0.19, 0.43, 0.25, 0.10, 0.48, (0.82, 0.63, 0.22))
-        draw_cube(leg_x, -0.10, 0.14, 0.32, 0.48, 0.22, (0.12, 0.10, 0.09))
-        # Small gold toe cap
-        draw_cube(leg_x, -0.345, 0.16, 0.25, 0.035, 0.12, (0.91, 0.70, 0.24))
+    # Each block leg swings as one assembly from the hip.
+    for leg_x, phase_offset in ((-0.22, 0.0), (0.22, math.pi)):
+        leg_swing = math.sin(walk_phase + phase_offset) * 28.0 * walk_blend
+        glPushMatrix()
+        glTranslatef(leg_x, 0, 0.94)
+        glRotatef(leg_swing, 1, 0, 0)
+        draw_cube(0, 0, -0.36, 0.27, 0.34, 0.78, (0.16, 0.15, 0.17))
+        draw_cube(0, -0.19, -0.51, 0.25, 0.10, 0.48, (0.82, 0.63, 0.22))
+        draw_cube(0, -0.10, -0.80, 0.32, 0.48, 0.22, (0.12, 0.10, 0.09))
+        draw_cube(0, -0.345, -0.78, 0.25, 0.035, 0.12, (0.91, 0.70, 0.24))
+        glPopMatrix()
 
     # Waist and belt
     draw_cube(0, 0, 1.02, 0.70, 0.43, 0.22, (0.25, 0.12, 0.055))
@@ -369,8 +419,15 @@ def drawHero(x, y, angle=0):
 
     # Each arm remains one cuboid. The right arm pivots at the shoulder;
     # its Y-axis sweep carries the hand from screen-right across the torso.
-    draw_cube(0.55, -0.08, 1.30, 0.30, 0.40, 1.00,
+    # The free arm swings opposite the leading leg. The sword arm below
+    # remains controlled only by the attack animation.
+    left_arm_swing = math.sin(walk_phase + math.pi) * 30.0 * walk_blend
+    glPushMatrix()
+    glTranslatef(0.55, 0, 1.72)
+    glRotatef(left_arm_swing, 1, 0, 0)
+    draw_cube(0, -0.08, -0.40, 0.30, 0.40, 1.00,
               (0.17, 0.16, 0.18))
+    glPopMatrix()
 
     arm_pitch, arm_sweep = sword_attack_pose()
     glPushMatrix()
@@ -515,7 +572,7 @@ def sword_hitbox():
                 x, z = (x * math.cos(sweep) + z * math.sin(sweep),
                         -x * math.sin(sweep) + z * math.cos(sweep))
                 x -= 0.55
-                z += 1.72
+                z += 1.72 + body_bob()
 
                 # Rotate the knight into world space and translate to the player.
                 world_x = player_x + x * math.cos(facing) - y * math.sin(facing)
@@ -579,31 +636,63 @@ def move_bullets(delta_time):
 
 
 def keyboard(key, x, y):
-    """Assignment 3-style movement: W/S move, A/D rotate the knight."""
+    """Record held movement keys; motion is integrated in update()."""
+    key = key.lower()
+    if key in (b'w', b'a', b's', b'd'):
+        held_keys.add(key)
+        glutPostRedisplay()
+
+
+def keyboard_up(key, x, y):
+    """Release a movement key so acceleration can ease back to zero."""
+    key = key.lower()
+    held_keys.discard(key)
+    glutPostRedisplay()
+
+
+def _approach(current, target, step):
+    if current < target:
+        return min(current + step, target)
+    return max(current - step, target)
+
+
+def body_bob():
+    return 0.04 * walk_blend * (0.5 - 0.5 * math.cos(2.0 * walk_phase))
+
+
+def update_player_motion(delta_time):
     global player_x, player_y, hero_angle
+    global movement_speed, turn_speed, walk_phase, walk_blend
 
+    dt = min(max(delta_time, 0.0), 0.05)
+
+    move_input = int(b'w' in held_keys) - int(b's' in held_keys)
+    target_move_speed = move_input * MOVE_MAX_SPEED
+    move_rate = MOVE_ACCELERATION if move_input else MOVE_DECELERATION
+    movement_speed = _approach(
+        movement_speed, target_move_speed, move_rate * dt)
+
+    turn_input = int(b'a' in held_keys) - int(b'd' in held_keys)
+    target_turn_speed = turn_input * TURN_MAX_SPEED
+    turn_rate = TURN_ACCELERATION if turn_input else TURN_DECELERATION
+    turn_speed = _approach(turn_speed, target_turn_speed, turn_rate * dt)
+
+    hero_angle = (hero_angle + turn_speed * dt) % 360.0
     theta = math.radians(hero_angle)
+    old_x, old_y = player_x, player_y
+    player_x += math.sin(theta) * movement_speed * dt
+    player_y -= math.cos(theta) * movement_speed * dt
 
-    if key == b'w':
-        player_x += math.sin(theta) * PLAYER_STEP
-        player_y -= math.cos(theta) * PLAYER_STEP
-
-    elif key == b's':
-        player_x -= math.sin(theta) * PLAYER_STEP
-        player_y += math.cos(theta) * PLAYER_STEP
-
-    elif key == b'a':
-        hero_angle += 5
-
-    elif key == b'd':
-        hero_angle -= 5
-
-    # Keep the whole knight inside the inner arena boundary.
     limit = ARENA_HALF - 0.65
     player_x = max(-limit, min(limit, player_x))
     player_y = max(-limit, min(limit, player_y))
+    if player_x != old_x + math.sin(theta) * movement_speed * dt or \
+            player_y != old_y - math.cos(theta) * movement_speed * dt:
+        movement_speed = 0.0
 
-    glutPostRedisplay()
+    walk_phase += abs(movement_speed) * WALK_PHASE_PER_UNIT * dt
+    target_walk_blend = min(abs(movement_speed) / MOVE_MAX_SPEED, 1.0)
+    walk_blend = _approach(walk_blend, target_walk_blend, 7.0 * dt)
 
 
 def specialKeyListener(key, x, y):
@@ -633,6 +722,8 @@ def update():
     current_time = time()
     delta_time = current_time - last_update_time
     last_update_time = current_time
+
+    update_player_motion(delta_time)
 
     global sword_attack_elapsed
     if sword_attack_elapsed is not None:
@@ -668,14 +759,88 @@ def display():
     draw_bullets()
     if portal_active():
         draw_portal()
+    draw_hud()
 
     glutSwapBuffers()
 
 
+def draw_heart(left, bottom, cell_size=4):
+    # A compact 5x5 pixel heart, built from screen-space quads.
+    rows_bottom_up = ("00100", "01110", "11111", "11111", "11011")
+    glColor3f(0.95, 0.06, 0.12)
+    glBegin(GL_QUADS)
+    for row_index, row in enumerate(rows_bottom_up):
+        for col_index, filled in enumerate(row):
+            if filled == "1":
+                x0 = left + col_index * cell_size
+                y0 = bottom + row_index * cell_size
+                glVertex2f(x0, y0)
+                glVertex2f(x0 + cell_size, y0)
+                glVertex2f(x0 + cell_size, y0 + cell_size)
+                glVertex2f(x0, y0 + cell_size)
+    glEnd()
+
+
+def draw_hud():
+    """Draw lives and EXP in a fixed screen-space overlay."""
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    glOrtho(0, window_width, 0, window_height, -1, 1)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+    depth_was_enabled = glIsEnabled(GL_DEPTH_TEST)
+    glDisable(GL_DEPTH_TEST)
+
+    margin = 16
+    heart_size = 20
+    heart_gap = 6
+    for index in range(player_lives):
+        draw_heart(margin + index * (heart_size + heart_gap),
+                   window_height - margin - heart_size)
+
+    bar_width = 7 * heart_size + 6 * heart_gap
+    bar_height = 12
+    bar_x = margin
+    bar_y = window_height - margin - heart_size - 7 - bar_height
+
+    # Dark background and blue fill, scaled to 0-100 EXP.
+    glColor3f(0.12, 0.14, 0.18)
+    glBegin(GL_QUADS)
+    glVertex2f(bar_x, bar_y)
+    glVertex2f(bar_x + bar_width, bar_y)
+    glVertex2f(bar_x + bar_width, bar_y + bar_height)
+    glVertex2f(bar_x, bar_y + bar_height)
+    glEnd()
+
+    fill_width = bar_width * (experience / 100.0)
+    if fill_width > 0:
+        glColor3f(0.08, 0.38, 1.0)
+        glBegin(GL_QUADS)
+        glVertex2f(bar_x, bar_y)
+        glVertex2f(bar_x + fill_width, bar_y)
+        glVertex2f(bar_x + fill_width, bar_y + bar_height)
+        glVertex2f(bar_x, bar_y + bar_height)
+        glEnd()
+
+    if depth_was_enabled:
+        glEnable(GL_DEPTH_TEST)
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
+
 def showScreen(width, height):
+    global window_width, window_height
     if height == 0:
         height = 1
 
+    window_width, window_height = width, height
     glViewport(0, 0, width, height)
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
@@ -698,6 +863,7 @@ def main():
     glutDisplayFunc(display)
     glutReshapeFunc(showScreen)
     glutKeyboardFunc(keyboard)
+    glutKeyboardUpFunc(keyboard_up)
     glutSpecialFunc(specialKeyListener)
     glutMouseFunc(mouseListener)
     glutIdleFunc(update)
