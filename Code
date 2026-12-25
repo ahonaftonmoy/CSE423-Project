@@ -252,14 +252,16 @@ def draw_cannon():
     for x, y, cannon_angle in cannons:
         draw_cube(x, y, 0.5, CELL_SIZE, CELL_SIZE, 1.0, (0.18, 0.18, 0.20))
 
-
+#---------------------------------------------------------------------------------------------------- Nafis - Start
+        glPushMatrix()
         glColor3f(0.55, 0.57, 0.60)
         glTranslatef(x, y, 1)
         glScalef(1, 1, 1)
         glRotatef(90, 0, 1, 0)  # Rotate the cylinder
         gluCylinder(gluNewQuadric(), .5, .5, 2, 32, 20)
         glutSolidSphere(0.5, 32, 32)
-
+        glPopMatrix()
+#---------------------------------------------------------------------------------------------------- Nafis - End
 
 def portal():
     draw_cube(0, 5, 0.5, 4, .5, 4.5, (1, 1, 1))
