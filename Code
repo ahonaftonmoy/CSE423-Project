@@ -3,7 +3,7 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
 
-#I secrely am in love with santa claus
+
 
 # Arena settings
 GRID_SIZE = 12
@@ -23,9 +23,11 @@ camera_distance = 20
 player_x, player_y = 3.9, 2.8
 cannons = []
 hasCannon = True
-#---------------------------------------------------------------------------------------------------- Nafis - Start
 oneComplete = True
-#---------------------------------------------------------------------------------------------------- Nafis - End
+
+
+
+ENEMY_SCALE = 0.012
 
 
 def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cube shapes
@@ -37,7 +39,95 @@ def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cub
     glPopMatrix()
 
 
+#Samirul Karim Start
+def draw_box(x, y, z, sx, sy, sz, color):
+    draw_cube(x, y, z, sx, sy, sz, color)
+    # dark edges so the blocks stand out
+    glColor3f(color[0] * 0.5, color[1] * 0.5, color[2] * 0.5)
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    glScalef(sx, sy, sz)
+    glutWireCube(1.01)
+    glPopMatrix()
+    
+def draw_enemies():
+    enemies = ((draw_zombie, -6, 6), (draw_skeleton, 0, 8), (draw_enderman, 6, 6))
 
+    for draw, x, y in enemies:
+        # turn to face the player
+        angle = math.degrees(math.atan2(player_y - y, player_x - x)) - 90
+        glPushMatrix()
+        glTranslatef(x, y, 0)
+        glScalef(ENEMY_SCALE, ENEMY_SCALE, ENEMY_SCALE)
+        draw(0, 0, angle)
+        glPopMatrix()
+        
+def draw_zombie(x, y, angle=0):
+    skin = (0.30, 0.60, 0.25)
+    shirt = (0.00, 0.55, 0.60)
+    pants = (0.20, 0.20, 0.55)
+    black = (0.02, 0.02, 0.02)
+ 
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+ 
+    for side in (-1, 1):
+        draw_box(side * 10, 0, 30, 20, 20, 60, pants)    # leg
+        draw_box(side * 30, 0, 110, 20, 20, 20, shirt)   # sleeve
+        draw_box(side * 30, 35, 110, 19, 50, 19, skin)   # outstretched arm
+        draw_box(side * 9, 20.5, 144, 9, 2, 6, black)    # eye
+ 
+    draw_box(0, 0, 90, 40, 20, 60, shirt)                # torso
+    draw_box(0, 0, 140, 40, 40, 40, skin)                # head
+    draw_box(0, 20.5, 131, 12, 2, 6, (0.15, 0.35, 0.12))  # nose
+    glPopMatrix()
+ 
+ 
+def draw_skeleton(x, y, angle=0):
+    bone = (0.75, 0.75, 0.72)
+    dark = (0.12, 0.12, 0.12)
+ 
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+ 
+    for side in (-1, 1):
+        draw_box(side * 9, 0, 30, 9, 9, 60, bone)        # leg
+        draw_box(side * 25, 25, 112, 9, 60, 9, bone)     # outstretched arm
+        draw_box(side * 9, 20.5, 144, 10, 2, 7, dark)    # eye socket
+ 
+    draw_box(0, 0, 63, 30, 12, 8, bone)                  # pelvis
+    draw_box(0, -3, 92, 8, 8, 56, bone)                  # spine
+    for z in (82, 94, 106):
+        draw_box(0, 0, z, 36, 12, 6, bone)               # ribs
+    draw_box(0, 0, 117, 44, 12, 8, bone)                 # shoulders
+    draw_box(0, 0, 140, 40, 40, 40, bone)                # head
+    draw_box(0, 20.5, 135, 5, 2, 5, dark)                # nose
+    draw_box(0, 20.5, 126, 22, 2, 4, dark)               # mouth
+    glPopMatrix()
+ 
+ 
+def draw_enderman(x, y, angle=0):
+    black = (0.09, 0.07, 0.11)
+    purple = (0.85, 0.30, 1.00)
+    light = (0.95, 0.70, 1.00)
+ 
+    glPushMatrix()
+    glTranslatef(x, y, 0)
+    glRotatef(angle, 0, 0, 1)
+ 
+    for side in (-1, 1):
+        draw_box(side * 8, 0, 60, 8, 8, 120, black)      # long leg
+        draw_box(side * 24, 45, 172, 8, 100, 8, black)   # long outstretched arm
+        draw_box(side * 12, 20.5, 205, 14, 2, 5, purple)  # eye
+        draw_box(side * 12, 21.8, 205, 5, 1, 5, light)   # pupil
+ 
+    draw_box(0, 0, 150, 40, 20, 60, black)               # torso
+    draw_box(0, 0, 200, 40, 40, 40, black)               # head
+    glPopMatrix()
+        
+ #Samirulkarim End
 
 def draw_floor():
     half = GRID_SIZE * CELL_SIZE / 2
@@ -170,11 +260,10 @@ def draw_cannon():
         gluCylinder(gluNewQuadric(), .5, .5, 2, 32, 20)
         glutSolidSphere(0.5, 32, 32)
 
-#---------------------------------------------------------------------------------------------------- Nafis - Start
+
 def portal():
     draw_cube(0, 5, 0.5, 4, .5, 4.5, (1, 1, 1))
     draw_cube(0, 5, 0.5, 3, .5, 4, (0, 0, 0))
-#---------------------------------------------------------------------------------------------------- Nafis - End
    
 def keyboard(key, x, y):
     global camera_angle, camera_height, camera_distance, player_x, player_y, cannons, hasCannon
@@ -245,9 +334,8 @@ def display():
     draw_floor()
     draw_walls()
     draw_cannon()
-    #---------------------------------------------------------------------------------------------------- Nafis - Start
+    draw_enemies()
     portal()
-    #---------------------------------------------------------------------------------------------------- Nafis - End
     glutSwapBuffers()
 
 
