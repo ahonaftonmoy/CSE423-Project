@@ -38,10 +38,7 @@ def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cub
 def draw_floor():
     half = GRID_SIZE * CELL_SIZE / 2
 
-
     glBegin(GL_QUADS)
-
-
     # Main checkerboard grid using QUADS
     for row in range(GRID_SIZE):
         for col in range(GRID_SIZE):
@@ -56,7 +53,6 @@ def draw_floor():
             else:
                 glColor3f(0.078, 0.216, 0.098)
 
-
             glVertex3f(x, z, -0.01)
             glVertex3f(x + CELL_SIZE, z, -0.01)
             glVertex3f(x + CELL_SIZE, z + CELL_SIZE, -0.01)
@@ -66,9 +62,7 @@ def draw_floor():
     # Extra outer layer
     glColor3f(0.04, 0.12, 0.05)
 
-
     size = CELL_SIZE * 1.5
-
 
     # Bottom layer
     glVertex3f(-half-size, -half-size, -0.01)
@@ -103,7 +97,6 @@ def draw_floor():
 
 
 
-
 def draw_wall_segment(x, y, width, depth):
     draw_cube(x, y, WALL_HEIGHT / 2, width, depth, WALL_HEIGHT, (0.38, 0.38, 0.40))
 
@@ -114,8 +107,7 @@ def draw_wall_segment(x, y, width, depth):
 
     for i in range(count):
         bx = x - width / 2 + (i + 0.5) * width / count
-
-
+        
         draw_cube(bx, y, WALL_HEIGHT + 0.35, 0.7, depth, 0.7, ( 0.48, 0.48, 0.50))
 
 
@@ -203,10 +195,23 @@ def keyboard(key, x, y):
 
     glutPostRedisplay()
 
+#---------------------------------------------------------------------------------------------------- Nafis - Start
 
+def specialKeyListener(key, x, y):
+    global camera_angle, camera_height, camera_distance
 
+    if key == GLUT_KEY_UP:
+        camera_height += 1
+    if key == GLUT_KEY_DOWN:   
+        camera_height -= 1
+    if key == GLUT_KEY_LEFT:
+        camera_angle -= 5
+    if key == GLUT_KEY_RIGHT:
+        camera_angle += 5
 
+    glutPostRedisplay()
 
+#---------------------------------------------------------------------------------------------------- Nafis - End
 
 def mouseListener(button, state, x, y):
     global player_x, player_y
