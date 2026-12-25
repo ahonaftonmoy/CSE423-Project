@@ -2,7 +2,7 @@ import math
 from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
-
+import random
 
 
 # Arena settings
@@ -28,7 +28,14 @@ oneComplete = True
 
 
 ENEMY_SCALE = 0.012
+SPAWN_INTERVAL = 3.0    # seconds between spawns
+ENEMY_SPEED = 1.5       # units per second
+STOP_DISTANCE = 1.2     # stop about an arm's length from the player
+MAX_ENEMIES = 10
+TICK_MS = 16
 
+enemies = []            # each enemy is [draw_function, x, y]
+spawn_timer = 0.0
 
 def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cube shapes
     glColor3f(*color)
@@ -40,6 +47,40 @@ def draw_cube(x, y, z, sx, sy, sz, color):  # This method is to draw all the cub
 
 
 #Samirul Karim Start
+
+def spawn_enemy():
+    outer = GRID_SIZE * CELL_SIZE / 2 + CELL_SIZE * 1.5
+    side = random.choice((-1, 1))              # left or right door
+    kind = random.choice((draw_zombie, draw_skeleton, draw_enderman))
+
+    x = side * (outer - 0.8)                   # just inside the door
+    y = random.uniform(-0.8, 0.8)
+    enemies.append([kind, x, y])
+    
+def update(value):
+    global spawn_timer
+    dt = TICK_MS / 1000
+
+    spawn_timer += dt
+    if spawn_timer >= SPAWN_INTERVAL:
+        spawn_timer = 0.0
+        if len(enemies) < MAX_ENEMIES:
+            spawn_enemy()
+
+    for enemy in enemies:
+        dx = player_x - enemy[1]
+        dy = player_y - enemy[2]
+        distance = math.hypot(dx, dy)
+        if distance > STOP_DISTANCE:
+            step = min(ENEMY_SPEED * dt, distance - STOP_DISTANCE)
+            enemy[1] += dx / distance * step
+            enemy[2] += dy / distance * step
+
+    glutPostRedisplay()
+    glutTimerFunc(TICK_MS, update, 0)
+    
+    
+    
 def draw_box(x, y, z, sx, sy, sz, color):
     draw_cube(x, y, z, sx, sy, sz, color)
     # dark edges so the blocks stand out
@@ -51,10 +92,7 @@ def draw_box(x, y, z, sx, sy, sz, color):
     glPopMatrix()
     
 def draw_enemies():
-    enemies = ((draw_zombie, -6, 6), (draw_skeleton, 0, 8), (draw_enderman, 6, 6))
-
     for draw, x, y in enemies:
-        # turn to face the player
         angle = math.degrees(math.atan2(player_y - y, player_x - x)) - 90
         glPushMatrix()
         glTranslatef(x, y, 0)
@@ -76,11 +114,9 @@ def draw_zombie(x, y, angle=0):
         draw_box(side * 10, 0, 30, 20, 20, 60, pants)    # leg
         draw_box(side * 30, 0, 110, 20, 20, 20, shirt)   # sleeve
         draw_box(side * 30, 35, 110, 19, 50, 19, skin)   # outstretched arm
-        draw_box(side * 9, 20.5, 144, 9, 2, 6, black)    # eye
  
     draw_box(0, 0, 90, 40, 20, 60, shirt)                # torso
     draw_box(0, 0, 140, 40, 40, 40, skin)                # head
-    draw_box(0, 20.5, 131, 12, 2, 6, (0.15, 0.35, 0.12))  # nose
     glPopMatrix()
  
  
@@ -95,7 +131,6 @@ def draw_skeleton(x, y, angle=0):
     for side in (-1, 1):
         draw_box(side * 9, 0, 30, 9, 9, 60, bone)        # leg
         draw_box(side * 25, 25, 112, 9, 60, 9, bone)     # outstretched arm
-        draw_box(side * 9, 20.5, 144, 10, 2, 7, dark)    # eye socket
  
     draw_box(0, 0, 63, 30, 12, 8, bone)                  # pelvis
     draw_box(0, -3, 92, 8, 8, 56, bone)                  # spine
@@ -103,8 +138,6 @@ def draw_skeleton(x, y, angle=0):
         draw_box(0, 0, z, 36, 12, 6, bone)               # ribs
     draw_box(0, 0, 117, 44, 12, 8, bone)                 # shoulders
     draw_box(0, 0, 140, 40, 40, 40, bone)                # head
-    draw_box(0, 20.5, 135, 5, 2, 5, dark)                # nose
-    draw_box(0, 20.5, 126, 22, 2, 4, dark)               # mouth
     glPopMatrix()
  
  
@@ -120,8 +153,6 @@ def draw_enderman(x, y, angle=0):
     for side in (-1, 1):
         draw_box(side * 8, 0, 60, 8, 8, 120, black)      # long leg
         draw_box(side * 24, 45, 172, 8, 100, 8, black)   # long outstretched arm
-        draw_box(side * 12, 20.5, 205, 14, 2, 5, purple)  # eye
-        draw_box(side * 12, 21.8, 205, 5, 1, 5, light)   # pupil
  
     draw_box(0, 0, 150, 40, 20, 60, black)               # torso
     draw_box(0, 0, 200, 40, 40, 40, black)               # head
@@ -337,6 +368,7 @@ def display():
     draw_walls()
     draw_cannon()
     draw_enemies()
+    draw_cube(player_x, player_y, 1, 0.6, 0.6, 2, (0.9, 0.2, 0.1))
     portal()
     glutSwapBuffers()
 
@@ -369,6 +401,7 @@ def main():
     glutReshapeFunc(showScreen)
     glutKeyboardFunc(keyboard)
     glutMouseFunc(mouseListener)
+    glutTimerFunc(TICK_MS, update, 0)
     glutMainLoop()
 
 
