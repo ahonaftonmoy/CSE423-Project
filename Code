@@ -42,6 +42,8 @@ walk_blend = 0.0
 # Cannon and shooting settings
 # Cannons start empty: a cannon will be added later through a power-up choice.
 hasCannon = True
+CANNON_RANGE = 3
+CANNON_FIRE_DELAY = 1.0
 cannons = []                 # Each cannon: [x, y, angle]
 bullets = []                 # Each bullet: [x, y, direction_x, direction_y]
 BULLET_SPEED = 15.0
@@ -180,7 +182,7 @@ def draw_walls():
                   (0.25, 0.23, 0.20))
 
 
-def place_cannon(x, y, angle=0):
+def place_cannon(x, y, angle=0, time=0.0):
     """Place a cannon on the grid; call this when the player selects that power-up."""
     if not (-ARENA_HALF <= x < ARENA_HALF and -ARENA_HALF <= y < ARENA_HALF):
         return
@@ -189,11 +191,11 @@ def place_cannon(x, y, angle=0):
     row = int((y + ARENA_HALF) / CELL_SIZE)
     grid_x = -ARENA_HALF + col * CELL_SIZE + CELL_SIZE / 2
     grid_y = -ARENA_HALF + row * CELL_SIZE + CELL_SIZE / 2
-    cannons.append([grid_x, grid_y, angle])
+    cannons.append([grid_x, grid_y, angle, time])
 
 
 def draw_cannon():
-    for x, y, cannon_angle in cannons:
+    for x, y, cannon_angle, cannon_time in cannons:
         # Cannon base
         draw_cube(x, y, 0.5, CELL_SIZE, CELL_SIZE, 1.0,
                   (0.18, 0.18, 0.20))
@@ -601,6 +603,34 @@ def check_sword_enemy_collision(enemy_id, enemy_hitbox):
         return True
     return False
 
+def check_bullet_collision():
+    global experience
+    for bullet in bullets[:]:
+
+        bullet_box = AABB(
+            bullet[0] - 0.125,
+            bullet[0] + 0.125,
+            bullet[1] + 0.125,
+            bullet[1] - 0.125
+        )
+
+        for enemy in enemies[:]:
+
+            enemy_box = enemy_hitbox(enemy)
+
+            if hasCollided(bullet_box, enemy_box):
+
+                bullets.remove(bullet)
+
+                enemy_id = enemy[0]
+
+                enemies.remove(enemy)
+                enemy_damage_timers.pop(enemy_id, None)
+
+                award_experience(10)
+
+                break
+        
 
 def draw_bullet(x, y):
     draw_cube(x, y, 1.0, 0.25, 0.25, 0.25, (1.0, 0.15, 0.05))
@@ -610,21 +640,64 @@ def draw_bullets():
     for bullet in bullets:
         draw_bullet(bullet[0], bullet[1])
 
-
-def fire_bullet():
-    if not cannons:
+def fire_bullet(delta_time):
+    if not cannons or not enemies:
         return
 
-    # Fire from the most recently placed cannon
-    cannon_x, cannon_y, cannon_angle = cannons[-1]
-    theta = math.radians(cannon_angle)
-    direction_x = math.sin(theta)
-    direction_y = -math.cos(theta)
+    for i in range(len(cannons)):
 
-    # Start the bullet just beyond the cannon barrel
-    bullet_x = cannon_x + direction_x * 2.2
-    bullet_y = cannon_y + direction_y * 2.2
-    bullets.append([bullet_x, bullet_y, direction_x, direction_y])
+        cannon_x, cannon_y, cannon_angle, cannon_time = cannons[i]
+
+        cannon_time += delta_time
+        nearest_enemy = None
+        min_distance = CANNON_RANGE
+
+        # Find nearest enemy within cannon range
+        for enemy in enemies:
+            dx = enemy[2] - cannon_x
+            dy = enemy[3] - cannon_y
+
+            distance = (dx * dx + dy * dy) ** 0.5
+
+            if distance < min_distance:
+                min_distance = distance
+                nearest_enemy = enemy
+
+        # Shoot only if an enemy is within range
+        if nearest_enemy is not None: 
+            if cannon_time >= CANNON_FIRE_DELAY:
+
+                cannon_time = 0.0
+            
+                # Calculate direction
+                dx = nearest_enemy[2] - cannon_x
+                dy = nearest_enemy[3] - cannon_y
+
+                distance = (dx * dx + dy * dy) ** 0.5
+
+                if distance == 0:
+                    continue
+
+                direction_x = dx / distance
+                direction_y = dy / distance
+
+                # Rotate cannon towards enemy
+                cannon_angle = math.degrees(
+                    math.atan2(direction_x, -direction_y)
+                )
+
+                # Create bullet
+                bullet_x = cannon_x + direction_x * 2.2
+                bullet_y = cannon_y + direction_y * 2.2
+
+                bullets.append([
+                    bullet_x,
+                    bullet_y,
+                    direction_x,
+                    direction_y
+                ])
+
+        cannons[i] = [cannon_x, cannon_y, cannon_angle, cannon_time]
 
 
 def move_bullets(delta_time):
@@ -744,7 +817,8 @@ def update():
 
     move_bullets(delta_time)
     update_enemies(delta_time)
-    fire_bullet()
+    check_bullet_collision()
+    fire_bullet(delta_time)
     glutPostRedisplay()
 
 
