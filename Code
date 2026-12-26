@@ -23,7 +23,7 @@ camera_distance = 7.0
 
 
 # Player settings
-player_x, player_y = 3.9, 2.8
+player_x, player_y = 0, 0
 hero_angle = 0               # The hero faces toward -Y by default
 MOVE_MAX_SPEED = 3.0
 MOVE_ACCELERATION = 10.0
@@ -41,6 +41,7 @@ walk_blend = 0.0
 
 # Cannon and shooting settings
 # Cannons start empty: a cannon will be added later through a power-up choice.
+hasCannon = True
 cannons = []                 # Each cannon: [x, y, angle]
 bullets = []                 # Each bullet: [x, y, direction_x, direction_y]
 BULLET_SPEED = 15.0
@@ -204,6 +205,12 @@ def draw_cannon():
         glRotatef(90, 1, 0, 0)
         glColor3f(0.55, 0.57, 0.60)
         gluCylinder(gluNewQuadric(), 0.5, 0.5, 2.0, 32, 20)
+        glPopMatrix()
+
+        glPushMatrix()
+        glTranslatef(x, y, 1.0)
+        glColor3f(0.55, 0.57, 0.60)
+        gluSphere(gluNewQuadric(), 0.5, 32, 20)
         glPopMatrix()
 
 
@@ -642,6 +649,10 @@ def keyboard(key, x, y):
         held_keys.add(key)
         glutPostRedisplay()
 
+    elif key == b'\r' and hasCannon:
+        place_cannon(player_x, player_y)
+        glutPostRedisplay()
+
 
 def keyboard_up(key, x, y):
     """Release a movement key so acceleration can ease back to zero."""
@@ -733,6 +744,7 @@ def update():
 
     move_bullets(delta_time)
     update_enemies(delta_time)
+    fire_bullet()
     glutPostRedisplay()
 
 
